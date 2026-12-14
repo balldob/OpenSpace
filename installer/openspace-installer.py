@@ -405,7 +405,10 @@ class Installer:
 
     def from_network(self):
         if not shutil.which("debootstrap"):
-            raise InstallError("debootstrap is not installed (apt install debootstrap / dnf install debootstrap)")
+            msg = "debootstrap is not installed (apt install debootstrap / dnf install debootstrap)"
+            if not self.r.dry:
+                raise InstallError(msg)
+            self.r.log(f"  (note: {msg})")
         self.step(15, f"Downloading Debian {DEBIAN_SUITE} base system (this takes a while)")
         self.r.run(["debootstrap", "--arch=amd64", "--components=main,contrib,non-free-firmware",
                     DEBIAN_SUITE, self.target, DEBIAN_MIRROR])
