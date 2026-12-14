@@ -64,6 +64,16 @@
     <p>LOADING OPEN SPACE<span class="blink">_</span></p>
   </div>
 
+  <script>
+    // If the shell fails to start, say so on the loading screen instead of hanging.
+    function bootFail(msg) {
+      var p = document.querySelector('#boot p');
+      if (p && !document.getElementById('boot').classList.contains('done'))
+        p.textContent = 'STARTUP ERROR: ' + msg + ' (CTRL+ALT+F2 FOR A TERMINAL)';
+    }
+    addEventListener('error', function (e) { bootFail(e.message || 'script error'); });
+    addEventListener('unhandledrejection', function (e) { bootFail(String(e.reason && e.reason.message || e.reason)); });
+  </script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

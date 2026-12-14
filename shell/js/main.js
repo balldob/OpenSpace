@@ -15,7 +15,26 @@ await api.init();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(settings.get('fov'), innerWidth / innerHeight, 1, 300000);
 
-const gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// Machines (and VMs) without usable GPU acceleration may have no WebGL at
+// all: fall back to a flat backdrop so the desktop still comes up. Windows
+// keep working in 3D because they are CSS3D, not WebGL.
+function flatRenderer() {
+  const el = document.createElement('div');
+  el.className = 'flat-world';
+  document.body.classList.add('no-webgl');
+  return {
+    domElement: el, setPixelRatio() {}, setSize() {}, render() {},
+    setAnimationLoop(fn) { const loop = () => { fn(); requestAnimationFrame(loop); }; requestAnimationFrame(loop); },
+  };
+}
+let gl;
+try {
+  gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (e) {
+  console.warn('OpenSpace: WebGL unavailable, using the flat backdrop:', e);
+  gl = flatRenderer();
+  setTimeout(() => toast('No 3D acceleration here: running with a flat backdrop'), 1500);
+}
 gl.setPixelRatio(Math.min(devicePixelRatio, 2));
 gl.setSize(innerWidth, innerHeight);
 document.getElementById('world').append(gl.domElement);
@@ -98,17 +117,36 @@ addEventListener('resize', () => {
 
 // --- loop --------------------------------------------------------------
 const clock = new THREE.Clock();
-let frames = 0;
-gl.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.1);
+let frames = 0, slow = 0, flat = document.body.classList.contains('no-webgl');
+const hideBoot = () => document.getElementById('boot').classList.add('done');
+setTimeout(hideBoot, 15000); // never leave the loading screen up forever
+// WebGL that only works through slow software rendering (VMs, missing GPU
+// drivers) can take seconds per frame: detect that and use the flat backdrop.
+function goFlat() {
+  if (flat) return;
+  flat = true;
+  gl.setAnimationLoop(null);
+  gl.domElement.remove();
+  const f = flatRenderer();
+  document.getElementById('world').append(f.domElement);
+  f.setAnimationLoop(frame);
+  toast('3D rendering is too slow here (no GPU acceleration?): switched to a flat backdrop');
+}
+function frame() {
+  const raw = clock.getDelta();
+  const dt = Math.min(raw, 0.1);
   const t = clock.elapsedTime;
   rig.update(dt);
-  world.update(t, dt, camera);
+  if (!flat) {
+    if (frames > 2 && frames < 40 && raw > 0.4 && ++slow >= 3) return goFlat();
+    world.update(t, dt, camera);
+    gl.render(scene, camera);
+  }
   wm.cull();
-  gl.render(scene, camera);
   css.render(scene, camera);
   ctx.hudFrame();
-  if (++frames === 20) setTimeout(() => document.getElementById('boot').classList.add('done'), 400);
-});
+  if (++frames === 3) setTimeout(hideBoot, 400);
+}
+gl.setAnimationLoop(frame);
 
 window.openspace = ctx; // handy for poking around in devtools

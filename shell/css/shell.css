@@ -383,3 +383,16 @@ kbd { font: 18px var(--mono); border-radius: 0; border: 2px solid var(--line); }
 .net .sig .off { opacity: .2; }
 .net .pw { display: flex; gap: 8px; padding: 0 12px 12px; }
 .net .pw input { flex: 1; padding: 8px 10px; background: rgba(0,0,0,.35); border: 2px solid var(--line); color: var(--text); font: inherit; outline: 0; }
+
+/* no-WebGL fallback: a flat synthwave horizon behind the CSS3D windows */
+.flat-world { position: absolute; inset: 0; overflow: hidden;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 79px, rgba(255,79,216,.22) 79px 80px) 0 100% / 100% 38% no-repeat,
+    repeating-linear-gradient(transparent 0 39px, rgba(255,79,216,.18) 39px 40px) 0 100% / 100% 38% no-repeat,
+    radial-gradient(ellipse 45% 30% at 50% 62%, rgba(255,79,216,.45), transparent 70%),
+    linear-gradient(#08021a 0%, #2a0b4a 40%, #ff2e88 61.8%, #0b0420 62%, #05010f 100%);
+}
+.flat-world::before { content: ''; position: absolute; left: 50%; bottom: 38%;
+  width: 34vh; height: 17vh; margin-left: -17vh; border-radius: 17vh 17vh 0 0;
+  background: repeating-linear-gradient(transparent 0 70%, #2a0b4a 70% 76%) 0 0 / 100% 2.6vh, linear-gradient(#ffe66d, #ff4fd8);
+  box-shadow: 0 0 60px rgba(255,79,216,.6); }
