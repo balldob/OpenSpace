@@ -18,7 +18,9 @@ OpenSpace is Debian 13 (trixie) with its own desktop shell. The shell is a WebGL
   - Five retro themes: Synthwave, Outrun, Vapor, Phosphor (green CRT) and Amber. CRT scanlines can be toggled.
   - Window layout is saved between sessions.
 - **Shell service** (`shell/server/openspace-shell.py`). Python stdlib only and bound to localhost. It serves the shell plus a small API: system stats, files, command runner, `.desktop` app launching and power actions.
-- **Dual-boot installer** (`installer/`). Installs OpenSpace from your current Linux system. No USB stick and no reboot needed first. [Details below](#dual-boot-installer).
+- **Dual-boot installers**, no USB stick needed:
+  - **From Windows** (`windows/`): double-click, pick the ISO and a size, restart. [Details](#install-from-windows).
+  - **From Linux** (`installer/`): installs straight from your running system. [Details](#dual-boot-installer-linux).
 - **Distro build** (`build/`). A live-build config that produces a bootable hybrid ISO (BIOS + UEFI). It boots straight into the 3D desktop. Under the hood, sway runs the shell full screen, and native Linux apps (Firefox, foot, …) float above it.
 
 ## Controls
@@ -58,7 +60,33 @@ Or just serve `shell/` as static files. With no backend it runs in **demo mode**
 
 The ISO ends up in `out/`. Write it to a USB stick with `dd` or Ventoy, or give it to the installer.
 
-## Dual-boot installer
+## Install from Windows
+
+![setup boot menu](docs/windows-setup-bootmenu.png)
+
+Copy the `windows/` folder and your OpenSpace ISO to the PC, then double-click **`OpenSpace-Setup.cmd`**. It asks for admin rights and opens a retro setup window:
+
+1. **Checks** that the PC uses UEFI with a GPT disk, that Secure Boot is off, and how much space C: can spare. It also handles BitLocker: it can pause it for the install restarts, so you aren't asked for the recovery key.
+2. **You pick** the ISO, how much space OpenSpace gets, your username and computer name.
+3. **It prepares the PC:**
+   - shrinks C: (your files aren't touched)
+   - creates an empty partition for OpenSpace, plus a small FAT32 `OSPACE-BOOT` partition holding the live system
+   - copies a small bootloader to the EFI partition
+   - adds a **one-time** "OpenSpace Setup" boot entry, so Windows stays the default
+4. **You restart.** OpenSpace boots once from `OSPACE-BOOT` and asks you to **choose a password on screen**, so the password is never stored on disk. Then it installs into the prepared partition, sets up a GRUB menu that lists **OpenSpace and Windows**, and restarts into OpenSpace.
+
+If anything fails while Windows is preparing the PC, the changes made so far are rolled back. If the install on restart fails, restarting just goes back to Windows. To remove OpenSpace, run the setup again and click **Uninstall**. It deletes the OpenSpace partitions and boot entries and gives the space back to C:.
+
+```powershell
+.\OpenSpace-Setup.ps1 -NoGui -Iso D:\openspace.iso -SizeGB 60 -User astro      # text mode
+.\OpenSpace-Setup.ps1 -DryRun -NoGui -Iso D:\openspace.iso -User astro         # show every step, change nothing
+.\OpenSpace-Setup.ps1 -Uninstall
+.\OpenSpace-Setup.ps1 -SelfTest                                                # logic tests (also runs in pwsh on Linux/macOS)
+```
+
+Requirements: Windows 10 or 11, UEFI, GPT disk, Secure Boot off, and roughly 15 GB+ that C: can give up. The ISO must be built from this repo, because it contains `openspace/grubx64.efi`, which is made by a live-build binary hook.
+
+## Dual-boot installer (Linux)
 
 ```sh
 sudo ./installer/openspace-installer.py                       # retro GUI wizard
@@ -82,7 +110,7 @@ To uninstall, delete the partition. Then remove `/etc/grub.d/42_openspace` and r
 
 Limitations, honestly:
 
-- The installer runs on **Linux** hosts only. On Windows or macOS, boot the ISO from USB and run the installer from the live session.
+- On **macOS**, or on Windows PCs that still boot in legacy BIOS mode, boot the ISO from USB and run the installer from the live session.
 - **Secure Boot** isn't supported yet: another distro's GRUB may refuse the Debian kernel, and the EFI mode installs an unsigned GRUB. Turn Secure Boot off in your firmware settings for now.
 - Partitioning is never zero-risk: **back up first.**
 
@@ -90,7 +118,8 @@ Limitations, honestly:
 
 ```
 shell/        3D desktop (HTML/JS, three.js r169 vendored) + server/openspace-shell.py
-installer/    openspace-installer.py (Tk GUI + CLI, dry-run)
+installer/    openspace-installer.py (Tk GUI + CLI + dry-run; also the boot-time half of the Windows install)
+windows/      OpenSpace-Setup.cmd + OpenSpace-Setup.ps1 (WPF GUI + CLI + dry-run + self-test)
 build/        live-build config: auto/, package-lists, hooks (branding), includes.chroot (session, sway config)
 scripts/      run-shell.sh, test-vm.sh
 ```

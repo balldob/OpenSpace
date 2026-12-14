@@ -1,0 +1,22 @@
+[Unit]
+Description=OpenSpace: finish the install started from Windows
+# only when booted via the "Finish installing OpenSpace" entry the Windows app creates
+ConditionKernelCommandLine=openspace.autoinstall
+After=local-fs.target systemd-udev-settle.service live-config.service
+Wants=systemd-udev-settle.service
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/lib/openspace/installer/openspace-installer.py --autoinstall /run/live/medium/openspace/install.json --medium /run/live/medium
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+# on failure, fall through to the normal live desktop
+SuccessExitStatus=0 1
+
+[Install]
+WantedBy=multi-user.target

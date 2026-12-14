@@ -1,0 +1,21 @@
+#!/bin/sh
+# Build the standalone GRUB used by the Windows installer (OpenSpace-Setup).
+# It finds the FAT32 staging partition labelled OSPACE-BOOT that the Windows app
+# creates and loads the grub.cfg the app wrote there. Runs in binary/ at build time.
+set -e
+mkdir -p openspace
+cat > /tmp/openspace-embed.cfg <<'CFG'
+search --no-floppy --label OSPACE-BOOT --set=root
+set prefix=($root)/openspace
+if [ -f ($root)/openspace/grub.cfg ]; then
+	configfile ($root)/openspace/grub.cfg
+else
+	echo "OpenSpace staging partition (OSPACE-BOOT) not found."
+	sleep 5
+fi
+CFG
+grub-mkstandalone -O x86_64-efi -o openspace/grubx64.efi \
+	--modules="part_gpt part_msdos fat ext2 ntfs search search_label search_fs_file normal configfile linux chain echo sleep test all_video gfxterm efi_gop" \
+	"boot/grub/grub.cfg=/tmp/openspace-embed.cfg"
+rm -f /tmp/openspace-embed.cfg
+echo "OpenSpace Windows-setup bootloader: $(du -h openspace/grubx64.efi | cut -f1)"

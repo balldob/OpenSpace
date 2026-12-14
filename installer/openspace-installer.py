@@ -38,6 +38,7 @@ import traceback
 VERSION = "1.0.0"
 MIN_SIZE = 10 * 1024 ** 3          # 10 GiB minimum for the root partition
 ESP_GUID = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+LINUX_FS_GUID = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
 LIVE_MEDIUM = "/run/live/medium"   # when running inside the OpenSpace live session
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DEBIAN_SUITE = "trixie"
@@ -316,6 +317,8 @@ class Installer:
         if o["target"]["kind"] == "partition":
             self.part = o["target"]["path"]
             self.step(5, f"Using existing partition {self.part}")
+            if o.get("set_linux_type"):
+                self.mark_linux_partition(self.part)
             return
         disk, start, end = o["target"]["disk"], o["target"]["start"], o["target"]["end"]
         self.step(5, f"Creating a new partition in free space on {disk}")
@@ -333,6 +336,31 @@ class Installer:
         if len(new) != 1:
             raise InstallError(f"could not identify the new partition on {disk} (found {new})")
         self.part = new[0]
+
+    def mark_linux_partition(self, part):
+        """Set GPT type 'Linux filesystem' + name 'OpenSpace' so Windows leaves it alone."""
+        name = os.path.basename(os.path.realpath(part))
+        try:
+            num = open(f"/sys/class/block/{name}/partition").read().strip()
+        except OSError:
+            num = "N" if self.r.dry else None
+        disk = out(["lsblk", "-ndo", "PKNAME", part]).strip() or ("DISK" if self.r.dry else "")
+        if not num or not disk:
+            self.r.log("  (could not determine partition number; leaving GPT type unchanged)")
+            return
+        self.r.run(["sfdisk", "--no-reread", "--part-type", f"/dev/{disk}", num, LINUX_FS_GUID], check=False)
+        self.r.run(["sfdisk", "--no-reread", "--part-label", f"/dev/{disk}", num, "OpenSpace"], check=False)
+        # the table may have been re-read: wait for the partition's device node to come back
+        if not self.r.dry:
+            for i in range(50):
+                if os.path.exists(part):
+                    break
+                if i % 10 == 0:
+                    self.r.run(["partprobe", f"/dev/{disk}"], check=False)
+                    self.r.run(["udevadm", "settle"], check=False)
+                time.sleep(0.2)
+            if not os.path.exists(part):
+                raise InstallError(f"{part} disappeared after updating the partition table")
 
     def from_iso(self):
         iso = self.o["iso"]
@@ -484,13 +512,17 @@ class Installer:
             order = out(["efibootmgr"]) if shutil.which("efibootmgr") else ""
             old = re.search(r"BootOrder:\s*(\S+)", order)
             self.chroot("sh", "-c", "command -v grub-install >/dev/null || apt-get install -y grub-efi-amd64 efibootmgr os-prober")
+            nvram = os.path.isdir("/sys/firmware/efi/efivars")
             self.chroot("grub-install", "--target=x86_64-efi", "--efi-directory=/boot/efi",
-                        "--bootloader-id=OpenSpace", "--recheck")
-            self.chroot("sh", "-c", "grep -q '^GRUB_DISABLE_OS_PROBER' /etc/default/grub || "
-                                    "echo 'GRUB_DISABLE_OS_PROBER=false' >> /etc/default/grub")
+                        "--bootloader-id=OpenSpace", "--recheck", *([] if nvram else ["--no-nvram"]))
+            self.chroot("sh", "-c", "f=/etc/default/grub; touch $f; "
+                                    "grep -q '^GRUB_DISABLE_OS_PROBER' $f || echo 'GRUB_DISABLE_OS_PROBER=false' >> $f; "
+                                    "grep -q '^GRUB_DISTRIBUTOR' $f || echo 'GRUB_DISTRIBUTOR=OpenSpace' >> $f; "
+                                    "grep -q '^GRUB_TIMEOUT=' $f || echo 'GRUB_TIMEOUT=8' >> $f")
             self.chroot("grub-mkconfig", "-o", "/boot/grub/grub.cfg")
-            # keep the current OS first in the firmware boot order
-            if old and shutil.which("efibootmgr"):
+            # keep the current OS first in the firmware boot order, unless asked to make OpenSpace's
+            # GRUB menu (which also lists Windows / other systems) the default
+            if old and shutil.which("efibootmgr") and not o.get("efi_default"):
                 new = re.search(r"BootOrder:\s*(\S+)", out(["efibootmgr"]))
                 if new:
                     added = [b for b in new.group(1).split(",") if b not in old.group(1).split(",")]
@@ -500,12 +532,19 @@ class Installer:
                        f"  root=UUID={self.uuid}  kernel=/vmlinuz  initrd=/initrd.img")
 
 
-def find_esp():
+def find_esp(prefer_disk=None):
+    found = []
     for disk in lsblk():
         for p in _walk(disk):
-            if (p.get("parttype") or "").lower() == ESP_GUID:
-                return p["path"]
-    return None
+            ptype = (p.get("parttype") or "").lower()
+            if not ptype and p.get("type") == "part":  # no udev info: probe directly
+                ptype = out(["blkid", "-p", "-o", "value", "-s", "PART_ENTRY_TYPE", p["path"]]).strip().lower()
+            if ptype == ESP_GUID:
+                found.append((disk.get("path"), p["path"]))
+    for d, p in found:
+        if d == prefer_disk:
+            return p
+    return found[0][1] if found else None
 
 
 def validate(o):
@@ -918,6 +957,134 @@ def cli(args):
     print("\n\033[95m★ Done.\033[0m Reboot and pick OpenSpace from the boot menu.")
 
 
+# =========================================================================== #
+# autoinstall: second half of an install started from Windows
+# =========================================================================== #
+SETUP_LABEL = "OpenSpace Setup"
+
+
+def _efi_entries():
+    """{label: bootnum} from efibootmgr."""
+    ents = {}
+    for line in out(["efibootmgr"]).splitlines():
+        m = re.match(r"Boot([0-9A-Fa-f]{4})\*?\s+(.+?)(\t|\s{2,}|$)", line)
+        if m:
+            ents[m.group(2).strip()] = m.group(1)
+    return ents
+
+
+def find_by_partuuid(guid):
+    """Fallback when udev hasn't made /dev/disk/by-partuuid: probe the GPT entries directly."""
+    for d in lsblk():
+        for p in _walk(d):
+            if p.get("type") == "part":
+                u = out(["blkid", "-p", "-o", "value", "-s", "PART_ENTRY_UUID", p["path"]]).strip().lower()
+                if u == guid:
+                    return p["path"]
+    return None
+
+
+def autoinstall(cfg_path, medium, dry=False):
+    """
+    Run at boot (openspace-autoinstall.service, on tty1) when the machine was
+    prepared by OpenSpace-Setup on Windows. Windows already shrank C: and made
+    two partitions: a FAT32 staging partition (this live system) and an empty
+    one for OpenSpace, whose GPT partition GUID is in install.json.
+    """
+    P, C, Y, R, Z = "\033[95m", "\033[96m", "\033[93m", "\033[91m", "\033[0m"
+    print("\033[2J\033[H" + P + r"""
+     ___                   ___
+    / _ \ _ __  ___ _ _   / __|_ __  __ _ __ ___
+   | (_) | '_ \/ -_) ' \  \__ \ '_ \/ _` / _/ -_)
+    \___/| .__/\___|_||_| |___/ .__/\__,_\__\___|
+         |_|                  |_|""" + Z + C + "   finishing your install\n" + Z)
+    try:
+        cfg = json.load(open(cfg_path))
+    except (OSError, ValueError) as e:
+        print(f"{R}Can't read {cfg_path}: {e}{Z}")
+        return 1
+
+    # the partition Windows prepared, by its unique GPT GUID
+    guid = cfg["partuuid"].strip("{}").lower()
+    link = f"/dev/disk/by-partuuid/{guid}"
+    for _ in range(50):
+        if os.path.exists(link) or dry:
+            break
+        time.sleep(0.2)
+    part = os.path.realpath(link) if os.path.exists(link) else find_by_partuuid(guid) or (link if dry else None)
+    if not part:
+        print(f"{R}The partition prepared by Windows ({guid}) was not found.{Z}")
+        return 1
+    info = next((p for d in lsblk() for p in _walk(d) if p.get("path") == part), {})
+    if mountpoints(info):
+        print(f"{R}{part} is mounted — refusing to touch it.{Z}")
+        return 1
+    if info.get("fstype") and info.get("fstype") != "ext4":
+        print(f"{R}{part} unexpectedly contains a {info.get('fstype')} filesystem — refusing to erase it.{Z}")
+        return 1
+    disk = "/dev/" + (info.get("pkname") or out(["lsblk", "-ndo", "PKNAME", part]).strip())
+    size = int(info.get("size") or MIN_SIZE)
+    print(f"  Installing to {C}{part}{Z} ({human(size)}), prepared by Windows.")
+    print(f"  User {C}{cfg['user']}{Z} on computer {C}{cfg.get('hostname', 'openspace')}{Z}\n")
+
+    pw = os.environ.get("OPENSPACE_PASSWORD")
+    while not pw:
+        a = getpass.getpass(f"  Choose a password for {cfg['user']}: ")
+        b = getpass.getpass("  Type it again: ")
+        if a != b:
+            print(f"  {Y}They don't match, try again.{Z}")
+        elif len(a) < 4:
+            print(f"  {Y}At least 4 characters please.{Z}")
+        else:
+            pw = a
+
+    o = {
+        "source": "iso", "iso": medium,
+        "target": {"kind": "partition", "path": part, "disk": disk, "size": size, "ok": True, "why": "", "warn": ""},
+        "boot": "efi", "esp": find_esp(prefer_disk=disk),
+        "efi_default": bool(cfg.get("openspace_default", True)),
+        "set_linux_type": True,
+        "user": cfg["user"], "fullname": cfg.get("fullname") or cfg["user"],
+        "hostname": cfg.get("hostname", "openspace"), "password": pw,
+    }
+    errs = [e for e in validate(o) if not (dry and ("missing tools" in e or "EFI" in e))]
+    if errs:
+        print(R + "\n".join("  ✗ " + e for e in errs) + Z)
+        return 1
+
+    def bar(pct, msg):
+        n = int(pct / 100 * 40)
+        print(f"\n{P}[{'█' * n}{'·' * (40 - n)}]{Z} {pct:3d}%  {C}{msg}{Z}")
+
+    runner = Runner(dry=dry, log=lambda m: print("  " + m if not m.startswith("\n") else m))
+    try:
+        Installer(o, runner, progress=bar).install()
+    except InstallError as e:
+        print(f"\n{R}✗ Install failed: {e}{Z}\n")
+        print("  Nothing on your Windows partition was changed. Restarting goes back to Windows;")
+        print("  from there OpenSpace-Setup can remove the prepared partitions.")
+        return 1
+
+    # tidy up the one-shot setup boot entry, then boot straight into the new system
+    ents = _efi_entries()
+    if SETUP_LABEL in ents:
+        runner.run(["efibootmgr", "-b", ents[SETUP_LABEL], "-B"], check=False)
+    esp = o["esp"]
+    if esp:
+        mnt = tempfile.mkdtemp(prefix="openspace-esp-") if not dry else "/tmp/esp"
+        runner.run(["mount", esp, mnt], check=False)
+        runner.run(["rm", "-rf", os.path.join(mnt, "EFI", "OpenSpaceSetup")], check=False)
+        runner.run(["umount", mnt], check=False)
+    if "OpenSpace" in ents or "OpenSpace" in _efi_entries():
+        runner.run(["efibootmgr", "-n", _efi_entries().get("OpenSpace", "0000")], check=False)
+    print(f"\n{P}★ OpenSpace is installed.{Z} Rebooting into it in 10 seconds…")
+    print("  (Next time, pick Windows or OpenSpace from the boot menu.)")
+    if not dry:
+        time.sleep(10)
+        subprocess.run(["systemctl", "reboot"])
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="Install OpenSpace alongside your current OS (dual boot).")
     ap.add_argument("--cli", action="store_true", help="text mode instead of the GUI")
@@ -932,11 +1099,15 @@ def main():
     ap.add_argument("--keep-grub-menu", action="store_true", help="don't un-hide a hidden GRUB menu")
     ap.add_argument("--yes", action="store_true", help="don't ask for ERASE confirmation (CLI)")
     ap.add_argument("--list", action="store_true", help="list install targets and exit")
+    ap.add_argument("--autoinstall", metavar="JSON", help="finish an install prepared by OpenSpace-Setup on Windows")
+    ap.add_argument("--medium", default=LIVE_MEDIUM, help="live medium holding live/filesystem.squashfs (autoinstall)")
     ap.add_argument("--version", action="version", version=VERSION)
     args = ap.parse_args()
 
     if sys.platform != "linux":
         sys.exit("The OpenSpace installer runs on Linux. On Windows/macOS, write the ISO to a USB stick instead.")
+    if args.autoinstall:
+        sys.exit(autoinstall(args.autoinstall, args.medium, dry=args.dry_run))
     if args.list:
         for c in candidates():
             print(f"{'✓' if c['ok'] else '✗'} {c['label']}" + (f"  — {c['why']}" if c["why"] else ""))

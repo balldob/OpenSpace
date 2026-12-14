@@ -29,3 +29,4 @@ echo "OpenSpace 1.0 — welcome to open space." > /etc/motd
 
 chmod 0755 /usr/bin/openspace-session /usr/bin/openspace-installer /usr/lib/openspace/start-shell 2>/dev/null || true
 fc-cache -f >/dev/null 2>&1 || true
+systemctl enable openspace-autoinstall.service >/dev/null 2>&1 || true
