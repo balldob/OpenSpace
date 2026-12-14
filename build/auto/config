@@ -11,6 +11,7 @@ lb config noauto \
 	--apt-recommends false \
 	--binary-images iso-hybrid \
 	--memtest none \
+	--chroot-squashfs-compression-type xz \
 	--image-name openspace \
 	--iso-application "OpenSpace" \
 	--iso-publisher "OpenSpace" \

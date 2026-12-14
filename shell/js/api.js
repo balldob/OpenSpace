@@ -48,6 +48,9 @@ export const api = {
   apps() { return this.get('apps'); },
   launch(id) { return this.post('launch', { id }); },
   power(action) { return this.post('power', { action }); },
+  wifi() { return this.get('wifi'); },
+  wifiConnect(ssid, password) { return this.post('wifi/connect', { ssid, password }); },
+  wifiRadio(on) { return this.post('wifi/radio', { on }); },
 };
 
 // --------------------------------------------------------------------------
@@ -76,6 +79,12 @@ const contents = {
   '/etc/os-release': 'PRETTY_NAME="OpenSpace 1.0 (Horizon)"\nNAME="OpenSpace"\nVERSION_ID="1.0"\nID=openspace\nID_LIKE=debian\n',
   '/etc/hostname': 'openspace\n',
 };
+const demoWifi = [
+  { ssid: 'Mothership', signal: 86, secure: true, active: false },
+  { ssid: 'Orbital Cafe', signal: 64, secure: false, active: false },
+  { ssid: 'NEBULA-5G', signal: 51, secure: true, active: false },
+  { ssid: 'Definitely Not A Satellite', signal: 22, secure: true, active: false },
+];
 const norm = (p) => {
   const out = [];
   for (const s of p.split('/')) {
@@ -113,6 +122,9 @@ const demo = {
       if (/\.(png|jpg|ogg)$/.test(p)) return { path: p, binary: true, content: '' };
       return { path: p, binary: false, content: contents[p] ?? '' };
     }
+    if (path === 'wifi') {
+      return { radio: true, networks: demoWifi.map((n) => ({ ...n, signal: Math.max(5, Math.min(99, n.signal + Math.round((Math.random() - 0.5) * 8))) })) };
+    }
     if (path === 'apps') {
       return [
         { id: 'firefox-esr.desktop', name: 'Firefox', comment: 'Browse the World Wide Web' },
@@ -128,6 +140,14 @@ const demo = {
     await new Promise((r) => setTimeout(r, 60));
     if (path === 'write') { contents[norm(b.path)] = b.content; return { path: b.path, size: b.content.length }; }
     if (path === 'exec') return demoExec(b.cmd, b.cwd || '/home/space');
+    if (path === 'wifi/connect') {
+      await new Promise((r) => setTimeout(r, 900));
+      const n = demoWifi.find((x) => x.ssid === b.ssid);
+      if (n && n.secure && (b.password || '').length < 8) throw new Error('Secrets were required, but not provided (password too short)');
+      demoWifi.forEach((x) => (x.active = x.ssid === b.ssid));
+      return { ok: true };
+    }
+    if (path === 'wifi/radio') return { ok: true };
     if (path === 'launch' || path === 'power') throw new Error('Not available in demo mode — boot the OpenSpace ISO for the real thing');
     throw new Error('not available in demo');
   },

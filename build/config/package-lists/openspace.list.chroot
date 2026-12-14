@@ -13,8 +13,10 @@ htop fastfetch nano less file unzip
 
 # --- hardware, sound, network -----------------------------------------------
 pipewire pipewire-pulse wireplumber
-network-manager
-firmware-linux-free
+network-manager wpasupplicant wireless-regdb iw
+firmware-linux-free firmware-linux-nonfree firmware-misc-nonfree
+# Wi-Fi chips (Intel, Realtek, Atheros/Qualcomm, Broadcom) + laptop sound (Intel SOF)
+firmware-iwlwifi firmware-realtek firmware-atheros firmware-brcm80211 firmware-sof-signed
 sudo pkexec
 
 # --- fonts -------------------------------------------------------------------

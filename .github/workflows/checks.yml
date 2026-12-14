@@ -1,0 +1,43 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python compiles
+        run: python3 -m py_compile installer/openspace-installer.py shell/server/openspace-shell.py
+
+      - name: Linux installer plans (dry run)
+        run: |
+          ./installer/openspace-installer.py --dry-run --cli --target /dev/sdb3 --user astro --boot host-grub --iso /x.iso
+          ./installer/openspace-installer.py --dry-run --cli --network --target /dev/sdb3 --user astro --boot efi
+
+      - name: Windows setup self-test (pwsh)
+        shell: pwsh
+        run: ./windows/OpenSpace-Setup.ps1 -SelfTest
+
+      - name: Windows setup parses
+        shell: pwsh
+        run: |
+          $t = $null; $e = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/windows/OpenSpace-Setup.ps1", [ref]$t, [ref]$e)
+          if ($e.Count) { $e | ForEach-Object { Write-Error $_.Message }; exit 1 }
+
+      - name: Shell scripts parse
+        run: for f in build.sh scripts/*.sh build/auto/* build/config/hooks/live/* build/config/includes.chroot/usr/bin/* build/config/includes.chroot/usr/lib/openspace/start-shell; do sh -n "$f" && echo "ok $f"; done
+
+      - name: Shell server answers (and refuses cross-site requests)
+        run: |
+          python3 shell/server/openspace-shell.py --port 7777 &
+          sleep 1
+          curl -sf -H 'X-OpenSpace: 1' http://127.0.0.1:7777/api/ping
+          curl -sf -H 'X-OpenSpace: 1' http://127.0.0.1:7777/api/sys > /dev/null
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7777/api/sys)
+          [ "$code" = 403 ] || { echo "expected 403 without header, got $code"; exit 1; }
+          curl -sf http://127.0.0.1:7777/ | grep -q OpenSpace

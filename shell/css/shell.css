@@ -369,3 +369,17 @@ body.no-crt #crt { display: none; }
 .about h2 { font: 16px var(--pixel); letter-spacing: .1em; }
 .mon .v { font-size: 40px; }
 kbd { font: 18px var(--mono); border-radius: 0; border: 2px solid var(--line); }
+
+/* wifi */
+.wifi { display: flex; flex-direction: column; height: 100%; }
+.wifi-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.wifi-list { flex: 1; overflow: auto; padding: 8px; }
+.net { border: 2px solid transparent; margin-bottom: 4px; background: rgba(255,255,255,.03); }
+.net.active { border-color: var(--accent); }
+.net .row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer; }
+.net .row:hover { background: rgba(110,231,255,.08); }
+.net .nm { flex: 1; }
+.net .sig { color: var(--accent); letter-spacing: -2px; font-size: 16px; }
+.net .sig .off { opacity: .2; }
+.net .pw { display: flex; gap: 8px; padding: 0 12px 12px; }
+.net .pw input { flex: 1; padding: 8px 10px; background: rgba(0,0,0,.35); border: 2px solid var(--line); color: var(--text); font: inherit; outline: 0; }

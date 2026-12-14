@@ -236,6 +236,55 @@ def write_file(path, content):
 
 
 # --------------------------------------------------------------------------- #
+# Wi-Fi (NetworkManager via nmcli)
+# --------------------------------------------------------------------------- #
+def _nmcli_split(line):
+    """Split nmcli -t output on ':' while honouring '\\:' escapes."""
+    out, cur, esc = [], "", False
+    for ch in line:
+        if esc:
+            cur += ch
+            esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == ":":
+            out.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    out.append(cur)
+    return out
+
+
+def wifi_list():
+    if not shutil.which("nmcli"):
+        raise OSError("NetworkManager (nmcli) is not installed")
+    radio = subprocess.run(["nmcli", "-t", "radio", "wifi"], capture_output=True, text=True).stdout.strip()
+    p = subprocess.run(["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "auto"],
+                       capture_output=True, text=True, timeout=20)
+    nets = {}
+    for line in p.stdout.splitlines():
+        f = _nmcli_split(line)
+        if len(f) < 4 or not f[1]:
+            continue
+        ssid, sig = f[1], int(f[2] or 0)
+        n = {"ssid": ssid, "signal": sig, "secure": f[3] not in ("", "--"), "active": f[0] == "*"}
+        if ssid not in nets or n["active"] or sig > nets[ssid]["signal"]:
+            nets[ssid] = n
+    return {"radio": radio == "enabled", "networks": sorted(nets.values(), key=lambda n: (not n["active"], -n["signal"]))}
+
+
+def wifi_connect(ssid, password):
+    args = ["nmcli", "--wait", "40", "device", "wifi", "connect", ssid]
+    if password:
+        args += ["password", password]
+    p = subprocess.run(args, capture_output=True, text=True, timeout=50)
+    if p.returncode != 0:
+        raise OSError((p.stderr or p.stdout).strip().replace("Error: ", "") or "connection failed")
+    return {"ok": True}
+
+
+# --------------------------------------------------------------------------- #
 # power
 # --------------------------------------------------------------------------- #
 POWER = {
@@ -305,7 +354,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(list_dir(q.get("path")))
             if url.path == "/api/read":
                 return self._json(read_file(q["path"]))
-        except (OSError, KeyError, ValueError) as e:
+            if url.path == "/api/wifi":
+                return self._json(wifi_list())
+        except (OSError, KeyError, ValueError, subprocess.TimeoutExpired) as e:
             return self._json({"error": str(e)}, 400)
         self._json({"error": "not found"}, 404)
 
@@ -322,13 +373,18 @@ class Handler(SimpleHTTPRequestHandler):
             if url.path == "/api/launch":
                 ok = launch_native(str(body.get("id", "")))
                 return self._json({"ok": ok}, 200 if ok else 404)
+            if url.path == "/api/wifi/connect":
+                return self._json(wifi_connect(str(body.get("ssid", "")), str(body.get("password", ""))))
+            if url.path == "/api/wifi/radio":
+                subprocess.run(["nmcli", "radio", "wifi", "on" if body.get("on") else "off"], timeout=10)
+                return self._json({"ok": True})
             if url.path == "/api/power":
                 cmd = POWER.get(body.get("action"))
                 if not cmd:
                     return self._json({"error": "unknown action"}, 400)
                 subprocess.Popen(cmd, start_new_session=True)
                 return self._json({"ok": True})
-        except (OSError, KeyError, ValueError) as e:
+        except (OSError, KeyError, ValueError, subprocess.TimeoutExpired) as e:
             return self._json({"error": str(e)}, 400)
         self._json({"error": "not found"}, 404)
 

@@ -24,7 +24,7 @@ export function setupHud(ctx) {
 
   // --- dock ------------------------------------------------------------
   const dock = $('#dock');
-  const dockApps = ['terminal', 'files', 'editor', 'monitor', 'notes', 'native', 'settings'];
+  const dockApps = ['terminal', 'files', 'editor', 'monitor', 'notes', 'native', 'wifi', 'settings'];
   dockApps.forEach((id, i) => {
     if (i === 5) dock.insertAdjacentHTML('beforeend', '<div class="sep"></div>');
     const a = wm.apps[id];
@@ -54,6 +54,7 @@ export function setupHud(ctx) {
   const tickClock = () => { clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
   tickClock(); setInterval(tickClock, 5000);
   clock.onclick = () => wm.open('monitor');
+  $('#wifi-btn').onclick = () => wm.open('wifi');
 
   const cpuCv = $('#tray-cpu canvas'), cpuTxt = $('#tray-cpu span'), hist = [];
   const tickCpu = async () => {

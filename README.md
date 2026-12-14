@@ -14,7 +14,8 @@ OpenSpace is Debian 13 (trixie) with its own desktop shell. The shell is a WebGL
 ## What's in it
 
 - **3D shell** (`shell/`). Windows live in four *sectors* (Orbit, Nebula, Horizon, Deep) spread across the open plane.
-  - Apps: Terminal, Files, Text Editor, System Monitor, Notes, Native Apps launcher, Settings, Welcome, About.
+  - Apps: Terminal, Files, Text Editor, System Monitor, Notes, Wi-Fi, Native Apps launcher, Settings, Welcome, About.
+  - Includes firmware for the common laptop WiFi chips (Intel, Realtek, Qualcomm/Atheros, Broadcom) and for Intel laptop sound.
   - Five retro themes: Synthwave, Outrun, Vapor, Phosphor (green CRT) and Amber. CRT scanlines can be toggled.
   - Window layout is saved between sessions.
 - **Shell service** (`shell/server/openspace-shell.py`). Python stdlib only and bound to localhost. It serves the shell plus a small API: system stats, files, command runner, `.desktop` app launching and power actions.
@@ -50,7 +51,15 @@ The terminal also has built-in commands: `neofetch`, `open <app>`, `fly <1-4>`, 
 
 Or just serve `shell/` as static files. With no backend it runs in **demo mode** against a simulated system.
 
-## Build the ISO
+## Download
+
+Grab the newest build from **[Releases](https://github.com/balldob/OpenSpace/releases)**:
+- `openspace-amd64.iso` is the system itself.
+- `OpenSpace-Setup-windows.zip` is the Windows installer.
+
+GitHub Actions builds both automatically (`.github/workflows/build-iso.yml`). Pushing OS changes updates the `latest` pre-release, and pushing a tag like `v1.0.0` makes a proper release. You can also build by hand from the Actions tab: *Build ISO → Run workflow*.
+
+## Build the ISO yourself
 
 ```sh
 ./build.sh            # on Debian/Ubuntu with live-build installed (sudo apt install live-build)
@@ -64,7 +73,7 @@ The ISO ends up in `out/`. Write it to a USB stick with `dd` or Ventoy, or give 
 
 ![setup boot menu](docs/windows-setup-bootmenu.png)
 
-Copy the `windows/` folder and your OpenSpace ISO to the PC, then double-click **`OpenSpace-Setup.cmd`**. It asks for admin rights and opens a retro setup window:
+Download `openspace-amd64.iso` and `OpenSpace-Setup-windows.zip` from [Releases](https://github.com/balldob/OpenSpace/releases). Unzip it, put the ISO in the same folder, and double-click **`OpenSpace-Setup.cmd`**. It asks for admin rights and opens a retro setup window:
 
 1. **Checks** that the PC uses UEFI with a GPT disk, that Secure Boot is off, and how much space C: can spare. It also handles BitLocker: it can pause it for the install restarts, so you aren't asked for the recovery key.
 2. **You pick** the ISO, how much space OpenSpace gets, your username and computer name.
