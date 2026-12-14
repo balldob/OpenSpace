@@ -18,7 +18,7 @@ fi
 if [ -f boot/grub/live-theme/theme.txt ]; then
 	sed -i \
 		-e 's/item_color = "#a8a8a8"/item_color = "#7fe9ff"/' \
-		-e 's/selected_item_color= "#ffffff"/selected_item_color= "#ff4fd8"/' \
+		-e 's/selected_item_color= "#ffffff"/selected_item_color= "#ffe66d"/' \
 		-e 's/fg_color = "#ffffff"/fg_color = "#ff4fd8"/' \
 		-e 's/bg_color = "#a8a8a8"/bg_color = "#1a0b2e"/' \
 		-e 's/text_color = "#000000"/text_color = "#ffffff"/' \
