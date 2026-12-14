@@ -1,0 +1,49 @@
+#!/bin/sh
+# Brand the live boot menus and make them boot on their own (the stock
+# live-build menus wait forever). Runs in binary/ at build time; the splash
+# images come from config/includes.binary.
+set -e
+
+if [ -f boot/grub/config.cfg ]; then
+	sed -i '/^insmod play$/d; /^play /d' boot/grub/config.cfg
+	cat >> boot/grub/config.cfg <<'CFG'
+
+set timeout=5
+set timeout_style=menu
+set menu_color_normal=cyan/black
+set menu_color_highlight=black/magenta
+CFG
+fi
+
+if [ -f boot/grub/live-theme/theme.txt ]; then
+	sed -i \
+		-e 's/item_color = "#a8a8a8"/item_color = "#7fe9ff"/' \
+		-e 's/selected_item_color= "#ffffff"/selected_item_color= "#ff4fd8"/' \
+		-e 's/fg_color = "#ffffff"/fg_color = "#ff4fd8"/' \
+		-e 's/bg_color = "#a8a8a8"/bg_color = "#1a0b2e"/' \
+		-e 's/text_color = "#000000"/text_color = "#ffffff"/' \
+		boot/grub/live-theme/theme.txt
+fi
+
+for f in boot/grub/grub.cfg isolinux/live.cfg; do
+	[ -f "$f" ] || continue
+	sed -i \
+		-e 's/Live system (amd64 fail-safe mode)/OpenSpace (safe graphics)/' \
+		-e 's/Live system (amd64)/Start OpenSpace/' \
+		-e 's/\^Live system/^Start OpenSpace/' \
+		"$f"
+done
+
+if [ -f isolinux/isolinux.cfg ]; then
+	sed -i 's/^timeout 0$/timeout 50/' isolinux/isolinux.cfg
+fi
+if [ -f isolinux/menu.cfg ]; then
+	sed -i 's/^menu title Boot menu.*/menu title OpenSpace 1.0 Horizon/' isolinux/menu.cfg
+fi
+if [ -f isolinux/stdmenu.cfg ]; then
+	sed -i \
+		-e 's/#76a1d0ff/#ff4fd8ff/g' \
+		-e 's/^menu tabmsg .*/menu tabmsg ENTER = boot   TAB = edit   (auto-boot in 5 s)/' \
+		isolinux/stdmenu.cfg
+fi
+echo "OpenSpace boot menu branded"

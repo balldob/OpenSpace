@@ -1,5 +1,5 @@
 # --- live system ----------------------------------------------------------
-live-boot live-config live-config-systemd systemd-sysv
+live-boot live-config live-config-systemd systemd-sysv user-setup
 
 # --- OpenSpace session: sway compositor + the 3D shell in chromium --------
 sway swaybg swayidle xwayland foot wl-clipboard grim
