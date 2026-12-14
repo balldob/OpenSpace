@@ -1,0 +1,19 @@
+#!/bin/sh
+# OpenSpace live-build configuration (Debian 13 "trixie" base).
+set -e
+
+lb config noauto \
+	--mode debian \
+	--distribution trixie \
+	--architectures amd64 \
+	--archive-areas "main contrib non-free non-free-firmware" \
+	--debian-installer none \
+	--apt-recommends false \
+	--binary-images iso-hybrid \
+	--memtest none \
+	--image-name openspace \
+	--iso-application "OpenSpace" \
+	--iso-publisher "OpenSpace" \
+	--iso-volume "OpenSpace 1.0" \
+	--bootappend-live "boot=live components quiet splash username=space user-fullname=Astronaut hostname=openspace locales=en_US.UTF-8" \
+	"${@}"

@@ -1,0 +1,25 @@
+# --- live system ----------------------------------------------------------
+live-boot live-config live-config-systemd systemd-sysv
+
+# --- OpenSpace session: sway compositor + the 3D shell in chromium --------
+sway swaybg swayidle xwayland foot wl-clipboard grim
+libgl1-mesa-dri mesa-vulkan-drivers
+chromium
+python3 curl
+
+# --- everyday apps ----------------------------------------------------------
+firefox-esr
+htop fastfetch nano less file unzip
+
+# --- hardware, sound, network -----------------------------------------------
+pipewire pipewire-pulse wireplumber
+network-manager
+firmware-linux-free
+sudo pkexec
+
+# --- fonts -------------------------------------------------------------------
+fonts-dejavu-core fonts-noto-color-emoji
+
+# --- dual-boot installer (openspace-installer) --------------------------------
+python3-tk parted e2fsprogs dosfstools squashfs-tools xorriso
+grub-efi-amd64-bin grub-pc-bin grub2-common os-prober efibootmgr

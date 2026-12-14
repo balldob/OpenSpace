@@ -1,0 +1,10 @@
+#!/bin/sh
+# Start the OpenSpace desktop: sway compositor with the 3D shell full screen.
+export XDG_CURRENT_DESKTOP=OpenSpace:sway
+export XDG_SESSION_TYPE=wayland
+export MOZ_ENABLE_WAYLAND=1
+# VMs / machines without a usable GPU: allow software rendering
+if systemd-detect-virt -q 2>/dev/null || ! ls /dev/dri/card* >/dev/null 2>&1; then
+	export WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_NO_HARDWARE_CURSORS=1
+fi
+exec sway --config /usr/lib/openspace/sway.conf

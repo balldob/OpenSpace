@@ -1,0 +1,21 @@
+# build outputs
+out/
+*.iso
+build/.build/
+build/cache/
+build/chroot/
+build/binary/
+build/build.log
+build/chroot.files
+build/chroot.packages.*
+build/binary.*
+build/config/binary
+build/config/bootstrap
+build/config/chroot
+build/config/common
+build/config/source
+# synced into the image by build.sh
+build/config/includes.chroot/usr/lib/openspace/shell/
+build/config/includes.chroot/usr/lib/openspace/installer/
+build/config/includes.chroot/usr/share/fonts/openspace/
+__pycache__/

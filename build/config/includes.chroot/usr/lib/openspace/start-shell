@@ -1,0 +1,17 @@
+#!/bin/sh
+# Launched by sway: the shell server + the 3D desktop in a chromeless browser.
+python3 /usr/lib/openspace/shell/server/openspace-shell.py &
+for _ in $(seq 60); do
+	curl -sf -o /dev/null -H 'X-OpenSpace: 1' http://127.0.0.1:7777/api/ping && break
+	sleep 0.1
+done
+mkdir -p "$HOME/.config/openspace"
+# keep the desktop alive if the browser ever exits
+while true; do
+	chromium --ozone-platform=wayland --kiosk --app=http://127.0.0.1:7777/ \
+		--class=openspace-shell \
+		--user-data-dir="$HOME/.config/openspace/shell-profile" \
+		--no-first-run --noerrdialogs --disable-session-crashed-bubble \
+		--disable-features=Translate --ignore-gpu-blocklist --enable-gpu-rasterization
+	sleep 1
+done

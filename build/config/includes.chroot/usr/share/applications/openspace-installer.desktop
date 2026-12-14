@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install OpenSpace
+Comment=Install OpenSpace to this computer (dual boot friendly)
+Exec=openspace-installer
+Icon=system-software-install
+Categories=System;

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenSpace</title>
+  <link rel="stylesheet" href="css/shell.css">
+</head>
+<body>
+  <!-- WebGL world (sky, grid plane, planet, stars) -->
+  <div id="world"></div>
+  <!-- CSS3D layer: app windows live here as real DOM floating in 3D -->
+  <div id="space"></div>
+
+  <!-- HUD -->
+  <header id="topbar">
+    <div class="tb-left">
+      <button id="logo" title="Launcher (Ctrl+Space)">
+        <svg viewBox="0 0 32 32" width="20" height="20"><circle cx="16" cy="16" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="14" ry="5" fill="none" stroke="currentColor" stroke-width="1.6" transform="rotate(-20 16 16)"/></svg>
+        <span>OpenSpace</span>
+      </button>
+      <nav id="workspaces"></nav>
+    </div>
+    <div class="tb-center" id="active-title"></div>
+    <div class="tb-right">
+      <div id="tray-cpu" class="tray-item" title="CPU"><canvas width="48" height="16"></canvas><span>0%</span></div>
+      <div id="tray-mode" class="tray-item"></div>
+      <button id="clock" class="tray-item"></button>
+      <button id="power-btn" class="tray-item" title="Power">
+        <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="power-menu" class="popover hidden">
+    <button data-power="logout">Log out</button>
+    <button data-power="suspend">Suspend</button>
+    <button data-power="reboot">Restart</button>
+    <button data-power="poweroff" class="danger">Power off</button>
+  </div>
+
+  <footer id="dock"></footer>
+
+  <div id="hud-coords"></div>
+  <div id="compass"><div class="needle"></div><span>N</span></div>
+
+  <div id="palette" class="hidden">
+    <div class="pal-box">
+      <input id="pal-input" placeholder="Launch anything…" autocomplete="off" spellcheck="false">
+      <div id="pal-list"></div>
+    </div>
+  </div>
+
+  <div id="toasts"></div>
+
+  <div id="crt"></div>
+
+  <div id="boot">
+    <div class="boot-orb"><div class="boot-ring"></div></div>
+    <h1>OpenSpace</h1>
+    <p>LOADING OPEN SPACE<span class="blink">_</span></p>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
